@@ -1,0 +1,357 @@
+{
+  "name": "01 - Job application tracker - Flow B",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "filters": {
+          "includeDrafts": false
+        }
+      },
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ],
+      "id": "7b924f59-c133-4150-8e64-70a1ac54de01",
+      "name": "Gmail Trigger",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "nopspGfDT6lEiXGb",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.snippet }}",
+        "messages": {
+          "messageValues": [
+            {
+              "message": "=You are an email classifier for a job application tracker.\n\nYou will receive an email body sent to a job applicant.\nYour job is to classify the email and extract key information.\n\nReturn ONLY a valid JSON object with no extra text, no markdown, no explanation.\n\nJSON format:\n{\n  \"status\": \"<one of: Replied | Interview Scheduled | Rejected | Offer Received | No Match>\",\n  \"company\": \"<company name if identifiable, otherwise null>\",\n  \"company_email\": \"{{ $json.From }}\",\n  \"interview_date\": \" the interview date and time if it mentioned\"\n\n  \"notes\": \"<one short sentence summarizing the email, max 15 words>\"\n}\n\nClassification rules:\n- \"Replied\"             → a generic reply, thank you, or acknowledgment with no next step\n- \"Interview Scheduled\" → email mentions an interview, call, or meeting with a date or link\n- \"Rejected\"            → email says the position is filled, not moving forward, or no longer considered\n- \"Offer Received\"      → email contains a job offer or mentions compensation/start date\n- \"No Match\"            → email does not appear to be related to a job application at all\n\nImportant rules:\n- Return ONLY the JSON object, nothing else\n- Never add ```json or any markdown formatting\n- If a field cannot be determined, return null for that field\n- \"notes\" must be in English and under 15 words"
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        208,
+        0
+      ],
+      "id": "76c018b4-37ee-4500-9715-d628de1ae6ae",
+      "name": "Basic LLM Chain"
+    },
+    {
+      "parameters": {
+        "model": "openai/gpt-oss-120b:free",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
+      "typeVersion": 1,
+      "position": [
+        144,
+        208
+      ],
+      "id": "c14bd94e-4ac9-4d4e-af42-ba9955431ca7",
+      "name": "OpenRouter Chat Model",
+      "credentials": {
+        "openRouterApi": {
+          "id": "QAZoVxqXl8IHksVw",
+          "name": "OpenRouter account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "09d62f56-5030-45fe-b261-0d6e8b7dc01a",
+              "leftValue": "={{ $json.fields[0].key }}",
+              "rightValue": " No Match",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        720,
+        0
+      ],
+      "id": "35958fa4-4a19-4de5-884a-372e9cedcdcd",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "jsCode": "// items is the default array of incoming items in n8n Code node\nreturn items.map(item => {\n    // Assuming the AI node output JSON string is in item.json.text\n    const data = JSON.parse(item.json.text);\n\n    // Convert to array of objects\n    return {\n        json: {\n            fields: [\n                { key: \"status\", value: data.status },\n                { key: \"company\", value: data.company },\n                { key: \"interview_date\", value: data.interview_date },\n              {key: \"Company Email\", value: data.company_email},\n                { key: \"notes\", value: data.notes }\n            ]\n        }\n    };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        560,
+        0
+      ],
+      "id": "34b9ab3e-055f-49bb-9e22-86fdc1d9948e",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "chatId": "2069496338",
+        "text": "=🔔 Job Application Update\n\n\nCompany: {{ $('If').item.json.fields[1].value }}\nStatus: {{ $('If').item.json.fields[0].value }}\nDate: {{ $now.toFormat('dd MMM yyyy') }}\nNote: {{ $('If').item.json.fields[4].value }}\n{{ $('If').item.json.fields[2].value ? 'Interview: ' + $('If').item.json.fields[2].value : '' }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1152,
+        64
+      ],
+      "id": "adee1912-1e50-4ee6-af3b-ce9f13cf8bf9",
+      "name": "Send a text message",
+      "webhookId": "2b9d8f68-87ce-451a-a833-b20ef048ac25",
+      "credentials": {
+        "telegramApi": {
+          "id": "9UtJWcX3d14ZNRI3",
+          "name": "Telegram account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "1okVbNWD6Yb2oowfz8kuFGsI65SC3XRnDaJwQpgksh7U",
+          "mode": "list",
+          "cachedResultName": "live tracker",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1okVbNWD6Yb2oowfz8kuFGsI65SC3XRnDaJwQpgksh7U/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1okVbNWD6Yb2oowfz8kuFGsI65SC3XRnDaJwQpgksh7U/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Notes": "={{ $('Code in JavaScript').item.json.fields[4].value }}",
+            "Status": "={{ $('Code in JavaScript').item.json.fields[0].value }}",
+            "Company Email": "={{ $('Code in JavaScript').item.json.fields[3].value }}",
+            "Company": "={{ $('Code in JavaScript').item.json.fields[1].value }}"
+          },
+          "matchingColumns": [
+            "Company Email"
+          ],
+          "schema": [
+            {
+              "id": "Company",
+              "displayName": "Company",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Role",
+              "displayName": "Role",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Date applied",
+              "displayName": "Date applied",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Company Email",
+              "displayName": "Company Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Notes",
+              "displayName": "Notes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "readOnly": true,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        944,
+        96
+      ],
+      "id": "444c3ecd-2b33-4fcb-9075-5857041487d2",
+      "name": "Update row in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "UUV44nyKS0fFNv3p",
+          "name": "Google Sheets account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Gmail Trigger": {
+      "main": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenRouter Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Basic LLM Chain": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Update row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update row in sheet": {
+      "main": [
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "e5ae0106-c0b9-4c56-a004-6e520ee82fa0",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "c41efa408a255413e4cd987144f9bff93870ce1ddc4aa89cd698a65ba1a22b3d"
+  },
+  "id": "WoHxeTUwcWaNJjmb",
+  "tags": [
+    {
+      "updatedAt": "2026-04-02T09:03:56.154Z",
+      "createdAt": "2026-04-02T09:03:56.154Z",
+      "id": "0BKNLqpj1gQBFfFi",
+      "name": "job update"
+    },
+    {
+      "updatedAt": "2026-04-02T09:03:48.533Z",
+      "createdAt": "2026-04-02T09:03:48.533Z",
+      "id": "n9vjIFcIaIHCNsok",
+      "name": "job tracking"
+    }
+  ]
+}
