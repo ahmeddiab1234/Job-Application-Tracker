@@ -132,7 +132,7 @@ return [{
 
 ---
 
-## 📬 Telegram Notification Message
+##  Telegram Notification Message
 
 ```
 🔔 Job Application Update
